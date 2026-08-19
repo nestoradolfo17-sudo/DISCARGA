@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Panel de Control Operativo - Logística</title>
+    
+    <!-- Tailwind CSS para los estilos -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Chart.js para los gráficos interactivos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- SheetJS para procesar archivos Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        /* Estilos personalizados para la barra de desplazamiento y pequeños detalles */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        body { font-family: 'Inter', sans-serif; }
+    </style>
+</head>
+<body class="min-h-screen bg-slate-900 text-slate-100 p-4 md:p-8 font-sans">
+
+    <div class="max-w-[1600px] mx-auto">
+        <!-- Header y Controles -->
+        <header class="mb-8 border-b border-slate-700 pb-6 flex flex-col xl:flex-row xl:items-start justify-between gap-6">
+            <div>
+                <h1 class="text-3xl font-bold text-white flex items-center gap-3">
+                    <i data-lucide="list-filter" class="w-8 h-8 text-blue-500"></i>
+                    Panel de Control Operativo
+                </h1>
+                <p class="text-slate-400 mt-2">Análisis de Tiempos de Ruta. Carga un archivo Excel para iniciar.</p>
+            </div>
+
+            <!-- Panel de Carga de Datos -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-600 shadow-sm w-full xl:w-auto flex flex-col md:flex-row gap-4 items-center">
+                
+                <!-- Paso 1: Cargar Excel -->
+                <div class="flex flex-col gap-2 w-full md:w-auto border-b md:border-b-0 md:border-r border-slate-700 pb-4 md:pb-0 md:pr-6">
+                    <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Paso 1: Archivo Base</span>
+                    <label id="uploadLabel" class="cursor-pointer bg-blue-600 hover:bg-blue-500 text-white text-sm py-2 px-4 rounded-lg flex items-center justify-center gap-2 transition-colors">
+                        <i data-lucide="upload" class="w-4 h-4"></i>
+                        <span id="uploadText">Cargar Excel (.xlsx)</span>
+                        <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden" />
+                    </label>
+                    <div class="text-xs text-slate-300 flex items-center gap-1 mt-1 max-w-[200px] truncate" id="fileNameDisplay">
+                        <i data-lucide="file-spreadsheet" class="w-3 h-3"></i> Datos Simulados
+                    </div>
+                </div>
+
+                <!-- Paso 2: Seleccionar Hoja -->
+                <div class="flex flex-col gap-2 w-full md:w-auto md:pl-2 border-b md:border-b-0 md:border-r border-slate-700 pb-4 md:pb-0 md:pr-6">
+                    <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Paso 2: Elegir Hoja</span>
+                    <div class="relative">
+                        <select id="sheetSelect" class="appearance-none bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg pl-3 pr-8 py-2 w-full md:w-48 outline-none focus:border-blue-500 disabled:opacity-50" disabled>
+                            <option>Sin hojas cargadas</option>
+                        </select>
+                        <i data-lucide="chevron-down" class="w-4 h-4 absolute right-2 top-2.5 text-slate-400 pointer-events-none"></i>
+                    </div>
+                    <div id="mappingSuccess" class="text-xs text-emerald-400 flex items-center gap-1 mt-1">
+                        <i data-lucide="check-circle-2" class="w-3 h-3"></i> Datos mapeados
+                    </div>
+                </div>
+
+                <!-- Paso 3: Filtro de Mes -->
+                <div class="flex flex-col gap-2 w-full md:w-auto md:pl-2 relative" id="dropdownContainer">
+                    <span class="text-xs text-slate-400 font-semibold uppercase tracking-wider">Filtro: Meses</span>
+                    <div class="relative">
+                        <button id="monthDropdownBtn" class="flex items-center justify-between bg-slate-900 border border-slate-600 text-slate-200 text-sm rounded-lg pl-3 pr-3 py-2 w-full md:w-56 outline-none focus:border-blue-500 disabled:opacity-50 transition-colors">
+                            <span id="monthDropdownText" class="truncate mr-2">Todos los meses</span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400 pointer-events-none flex-shrink-0"></i>
+                        </button>
+                        
+                        <div id="monthDropdownMenu" class="hidden absolute top-full right-0 md:left-0 mt-1 w-full md:w-56 bg-slate-800 border border-slate-600 rounded-lg shadow-xl z-50 max-h-60 overflow-y-auto">
+                            <!-- Los checkboxes se insertarán aquí dinámicamente -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Error Message -->
+        <div id="errorContainer" class="hidden mb-8 bg-red-900/40 border border-red-500/50 p-4 rounded-lg flex items-start gap-3">
+            <i data-lucide="alert-circle" class="w-5 h-5 text-red-400 flex-shrink-0 mt-0.5"></i>
+            <div>
+                <h4 class="text-red-400 font-semibold text-sm" id="errorTitle">Error</h4>
+                <p class="text-slate-300 text-sm mt-1" id="errorText"></p>
+                <p class="text-xs text-slate-400 mt-2">
+                    * Asegúrate de seleccionar la pestaña correcta donde están tus datos. El sistema escanea buscando columnas llamadas <b>"DIA"</b> y <b>"RANGO"</b>.
+                </p>
+            </div>
+        </div>
+
+        <!-- Tarjetas KPI -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+            <div class="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-10"><i data-lucide="list-filter" class="w-16 h-16"></i></div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider relative z-10">Total Rutas Procesadas</h3>
+                <p id="kpiTotal" class="text-4xl font-bold text-white mt-2 relative z-10">0</p>
+            </div>
+            <div class="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-10"><i data-lucide="list-filter" class="w-16 h-16"></i></div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider relative z-10">Promedio Diario</h3>
+                <p id="kpiPromedio" class="text-4xl font-bold text-blue-400 mt-2 relative z-10">0</p>
+            </div>
+            <div class="bg-slate-800 rounded-xl p-6 border border-slate-700 shadow-lg relative overflow-hidden">
+                <div class="absolute top-0 right-0 p-4 opacity-10"><i data-lucide="list-filter" class="w-16 h-16"></i></div>
+                <h3 class="text-slate-400 text-sm font-semibold uppercase tracking-wider relative z-10">Día de Máxima Carga</h3>
+                <p id="kpiDiaPico" class="text-4xl font-bold text-teal-400 mt-2 relative z-10">Día 0</p>
+                <p id="kpiRutasPico" class="text-sm text-slate-400 mt-1 relative z-10">(0 rutas operadas)</p>
+            </div>
+        </div>
+
+        <!-- Gráficos -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+            <div class="bg-slate-800 rounded-xl p-4 md:p-6 border border-slate-700 shadow-lg lg:col-span-2">
+                <h2 class="text-lg font-semibold text-white mb-4">Evolución Diaria por Rango de Horas</h2>
+                <div class="h-80 w-full relative">
+                    <canvas id="dailyChart"></canvas>
+                </div>
+            </div>
+
+            <div class="bg-slate-800 rounded-xl p-4 md:p-6 border border-slate-700 shadow-lg">
+                <h2 class="text-lg font-semibold text-white mb-4">Proporción de Rangos</h2>
+                <div class="h-80 w-full relative flex items-center justify-center">
+                    <canvas id="pieChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Gráfico Mensual -->
+        <div id="monthlyChartContainer" class="bg-slate-800 rounded-xl p-4 md:p-6 border border-slate-700 shadow-lg mb-8">
+            <h2 class="text-lg font-semibold text-white mb-4">Evolución Mensual por Rango de Horas</h2>
+            <div class="h-80 w-full relative">
+                <canvas id="monthlyChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Matriz de Datos -->
+        <div class="bg-slate-800 rounded-xl border border-slate-700 shadow-lg overflow-hidden">
+            <div class="p-4 border-b border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <h2 class="text-lg font-semibold text-white">Matriz de Rutas: Día vs Rango</h2>
+                <div id="mappingInfo" class="hidden text-xs text-slate-400 bg-slate-900 px-3 py-1.5 rounded-md border border-slate-700">
+                    Mapeado usando: <b id="mappedCols">[]</b>
+                </div>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr>
+                            <th class="bg-slate-900 p-4 border-b border-r border-slate-700 font-semibold text-slate-300 text-center sticky left-0 z-10 w-32">
+                                DÍA DEL MES
+                            </th>
+                            <th id="rangoHeader" class="bg-slate-900 p-4 border-b border-slate-700 font-semibold text-slate-300 text-center">
+                                RUTAS POR RANGO DE HORAS
+                            </th>
+                            <th class="bg-slate-900 p-4 border-b border-l border-slate-700 font-bold text-white text-center w-24">
+                                TOTAL
+                            </th>
+                        </tr>
+                        <tr id="matrixSubHeader">
+                            <!-- Los rangos se insertan dinámicamente -->
+                        </tr>
+                    </thead>
+                    <tbody id="matrixBody">
+                        <!-- Las filas se insertan dinámicamente -->
+                    </tbody>
+                    <tfoot id="matrixFooter">
+                        <!-- Totales al pie de la tabla -->
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTES Y COLORES ---
+        const RANGOS = ["0 a 1", "2 a 3", "4 a 5", "6 a 7", "8 a 9", "Mayor o igual a 10"];
+        const COLORS = {
+            "0 a 1": "#34d399", 
+            "2 a 3": "#2dd4bf", 
+            "4 a 5": "#38bdf8", 
+            "6 a 7": "#818cf8", 
+            "8 a 9": "#c084fc", 
+            "Mayor o igual a 10": "#f472b6" 
+        };
+
+        // --- ESTADO GLOBAL ---
+        let state = {
+            rawData: [],
+            fileName: "Datos Simulados",
+            availableMonths: [],
+            selectedMonths: [],
+            workbook: null,
+            sheets: [],
+            selectedSheet: "",
+            detectedColumns: [],
+            errorMsg: "",
+            isLoading: false,
+            isMonthDropdownOpen: false
+        };
+
+        // Instancias de Chart.js
+        let dailyChartInstance = null;
+        let pieChartInstance = null;
+        let monthlyChartInstance = null;
+
+        // --- INICIALIZACIÓN ---
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons(); // Inicializar iconos
+            setupEventListeners();
+            initCharts();
+            
+            // Generar datos mock initiales
+            state.rawData = generateMockData();
+            processGlobalData();
+        });
+
+        // --- GENERADOR DE DATOS SIMULADOS ---
+        function generateMockData() {
+            const data = [];
+            const totalRoutes = 850; 
+            for (let i = 0; i < totalRoutes; i++) {
+                const rangeRand = Math.random();
+                let rango = "";
+                if (rangeRand < 0.05) rango = "0 a 1";
+                else if (rangeRand < 0.15) rango = "2 a 3";
+                else if (rangeRand < 0.35) rango = "4 a 5";
+                else if (rangeRand < 0.60) rango = "6 a 7";
+                else if (rangeRand < 0.80) rango = "8 a 9";
+                else rango = "Mayor o igual a 10";
+
+                data.push({
+                    dia: Math.floor(Math.random() * 31) + 1,
+                    rango: rango,
+                    mes: String(Math.floor(Math.random() * 3) + 1),
+                });
+            }
+            return data;
+        }
+
+        // --- UTILIDADES ---
+        function getMonthName(monthStr) {
+            const names = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+            const idx = parseInt(monthStr, 10) - 1;
+            return names[idx] || `Mes ${monthStr}`;
+        }
+
+        function normalizeString(str) {
+            if (typeof str !== 'string') return '';
+            return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+        }
+
+        // --- STREAMING_CHUNK:Lógica de eventos y UI interactiva... ---
+        function setupEventListeners() {
+            const fileInput = document.getElementById('fileInput');
+            const sheetSelect = document.getElementById('sheetSelect');
+            const dropdownBtn = document.getElementById('monthDropdownBtn');
+            const dropdownMenu = document.getElementById('monthDropdownMenu');
+
+            fileInput.addEventListener('change', handleFileUpload);
+            sheetSelect.addEventListener('change', handleSheetChange);
+
+            // Toggle dropdown de meses
+            dropdownBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                state.isMonthDropdownOpen = !state.isMonthDropdownOpen;
+                dropdownMenu.classList.toggle('hidden', !state.isMonthDropdownOpen);
+            });
+
+            // Cerrar dropdown al hacer click fuera
+            document.addEventListener('click', (e) => {
+                if (!e.target.closest('#dropdownContainer')) {
+                    state.isMonthDropdownOpen = false;
+                    dropdownMenu.classList.add('hidden');
+                }
+            });
+        }
+
+        // --- LÓGICA DE ARCHIVOS (EXCEL/CSV) ---
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            setLoading(true);
+            state.fileName = file.name;
+            document.getElementById('fileNameDisplay').innerHTML = `<i data-lucide="file-spreadsheet" class="w-3 h-3 inline-block align-middle mr-1"></i> ${file.name}`;
+            lucide.createIcons();
+            
+            state.workbook = null;
+            state.sheets = [];
+            state.rawData = [];
+            showError("");
+
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                try {
+                    const data = new Uint8Array(evt.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    
+                    state.workbook = wb;
+                    state.sheets = wb.SheetNames;
+                    
+                    if (wb.SheetNames.length > 0) {
+                        state.selectedSheet = wb.SheetNames[0];
+                        updateSheetSelect();
+                        processSheetData(wb, state.selectedSheet);
+                    }
+                } catch (error) {
+                    console.error(error);
+                    showError("Error al leer el archivo. Asegúrate de que sea un Excel o CSV válido.");
+                } finally {
+                    setLoading(false);
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function updateSheetSelect() {
+            const select = document.getElementById('sheetSelect');
+            select.innerHTML = '';
+            
+            if (state.sheets.length === 0) {
+                select.innerHTML = '<option>Sin hojas cargadas</option>';
+                select.disabled = true;
+                return;
+            }
+
+            select.disabled = false;
+            state.sheets.forEach(sheet => {
+                const opt = document.createElement('option');
+                opt.value = sheet;
+                opt.textContent = sheet;
+                if (sheet === state.selectedSheet) opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function handleSheetChange(e) {
+            state.selectedSheet = e.target.value;
+            if (state.workbook) {
+                processSheetData(state.workbook, state.selectedSheet);
+            }
+        }
+
+        // --- STREAMING_CHUNK:Extracción y procesamiento de datos Excel... ---
+        function processSheetData(wb, sheetName) {
+            try {
+                const worksheet = wb.Sheets[sheetName];
+                const wsData = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: "" });
+                analyzeColumnsAndExtractData(wsData);
+            } catch (error) {
+                showError(error.message);
+                state.rawData = [];
+                processGlobalData();
+            }
+        }
+
+        function analyzeColumnsAndExtractData(wsData) {
+            let headerRowIndex = -1;
+            let headers = [];
+            let diaIdx = -1;
+            let rangoIdx = -1;
+            let mesIdx = -1;
+
+            // Escanear hasta 20 filas buscando encabezados
+            for (let i = 0; i < Math.min(wsData.length, 20); i++) {
+                const row = wsData[i];
+                if (!row || !Array.isArray(row)) continue;
+
+                const rowStrings = row.map(cell => normalizeString(String(cell)));
+                
+                const dIdx = rowStrings.findIndex(h => h === 'dia' || h === 'dia del mes' || h === 'day');
+                const rIdx = rowStrings.findIndex(h => h === 'rango' || h.includes('rango') || h.includes('horas'));
+                const mIdx = rowStrings.findIndex(h => h === 'mes' || h === 'month');
+
+                if (dIdx !== -1 && rIdx !== -1) {
+                    headerRowIndex = i;
+                    headers = row;
+                    diaIdx = dIdx;
+                    rangoIdx = rIdx;
+                    mesIdx = mIdx;
+                    break;
+                }
+            }
+
+            if (headerRowIndex === -1) {
+                const firstUsefulRow = wsData.find(row => Array.isArray(row) && row.length > 1) || [];
+                const colNames = firstUsefulRow.map(c => String(c)).join(', ');
+                throw new Error(`No se encontraron las columnas necesarias ('DIA' y 'RANGO'). Detectadas: [${colNames}]`);
+            }
+
+            state.detectedColumns = [headers[diaIdx], headers[rangoIdx], mesIdx !== -1 ? headers[mesIdx] : null].filter(Boolean);
+
+            const parsedData = [];
+            for (let i = headerRowIndex + 1; i < wsData.length; i++) {
+                const row = wsData[i];
+                if (!row || row.length === 0) continue;
+
+                let diaVal = row[diaIdx];
+                let rangoVal = String(row[rangoIdx] || '').trim();
+                let mesVal = mesIdx !== -1 ? String(row[mesIdx] || '').trim() : "1";
+
+                if (diaVal !== undefined && diaVal !== '' && rangoVal !== '') {
+                    let diaNum = parseInt(diaVal, 10);
+                    if (!isNaN(diaNum)) {
+                        if (rangoVal.includes('10')) rangoVal = "Mayor o igual a 10";
+                        parsedData.push({ dia: diaNum, rango: rangoVal, mes: mesVal });
+                    }
+                }
+            }
+
+            if (parsedData.length === 0) throw new Error("La hoja contiene las columnas, pero no hay datos numéricos válidos debajo de ellas.");
+            
+            state.rawData = parsedData;
+            showError("");
+            processGlobalData();
+        }
+
+        // --- STREAMING_CHUNK:Lógica de actualización de UI y Filtros... ---
+        function processGlobalData() {
+            // Extraer meses disponibles
+            const monthsSet = new Set();
+            state.rawData.forEach(d => { if (d.mes) monthsSet.add(String(d.mes)); });
+            
+            state.availableMonths = Array.from(monthsSet).sort((a, b) => {
+                const numA = Number(a); const numB = Number(b);
+                if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+                return a.localeCompare(b);
+            });
+
+            // Si es carga nueva, seleccionar todos los meses
+            state.selectedMonths = [...state.availableMonths];
+            
+            updateFilterUI();
+            updateDashboardView();
+        }
+
+        function updateFilterUI() {
+            const dropdownBtn = document.getElementById('monthDropdownBtn');
+            const dropdownText = document.getElementById('monthDropdownText');
+            const menu = document.getElementById('monthDropdownMenu');
+            
+            dropdownBtn.disabled = state.availableMonths.length === 0;
+
+            // Update button text
+            if (state.selectedMonths.length === state.availableMonths.length && state.availableMonths.length > 0) {
+                dropdownText.textContent = "Todos los meses";
+            } else if (state.selectedMonths.length === 0) {
+                dropdownText.textContent = "Ninguno seleccionado";
+            } else {
+                dropdownText.textContent = state.selectedMonths.map(getMonthName).join(', ');
+            }
+
+            // Build menu
+            let html = `
+                <div class="px-3 py-2 border-b border-slate-700 hover:bg-slate-700 cursor-pointer flex items-center gap-2 text-sm text-slate-200 transition-colors" onclick="toggleAllMonths()">
+                    <input type="checkbox" id="chkAll" class="rounded border-slate-500 text-blue-500 bg-slate-900 cursor-pointer pointer-events-none" ${state.selectedMonths.length === state.availableMonths.length && state.availableMonths.length > 0 ? 'checked' : ''}>
+                    <span class="font-semibold text-white">(Seleccionar Todos)</span>
+                </div>
+            `;
+
+            state.availableMonths.forEach(m => {
+                const isChecked = state.selectedMonths.includes(m);
+                html += `
+                    <label class="px-3 py-2 hover:bg-slate-700 cursor-pointer flex items-center gap-2 text-sm text-slate-200 transition-colors">
+                        <input type="checkbox" value="${m}" onchange="toggleMonth('${m}', this.checked)" class="rounded border-slate-500 text-blue-500 bg-slate-900 cursor-pointer" ${isChecked ? 'checked' : ''}>
+                        ${getMonthName(m)}
+                    </label>
+                `;
+            });
+
+            menu.innerHTML = html;
+        }
+
+        window.toggleAllMonths = function() {
+            if (state.selectedMonths.length === state.availableMonths.length) {
+                state.selectedMonths = [];
+            } else {
+                state.selectedMonths = [...state.availableMonths];
+            }
+            updateFilterUI();
+            updateDashboardView();
+        }
+
+        window.toggleMonth = function(m, isChecked) {
+            if (isChecked) {
+                if (!state.selectedMonths.includes(m)) state.selectedMonths.push(m);
+            } else {
+                state.selectedMonths = state.selectedMonths.filter(item => item !== m);
+            }
+            updateFilterUI();
+            updateDashboardView();
+        }
+
+        // --- STREAMING_CHUNK:Cálculo de matrices y datos para gráficas... ---
+        function updateDashboardView() {
+            // Filtrar datos
+            const filteredData = state.rawData.filter(d => state.selectedMonths.includes(String(d.mes)));
+
+            // Preparar Matriz Diaria
+            const pivotData = Array.from({ length: 31 }, (_, i) => {
+                const dayObj = { dia: i + 1, total_dia: 0 };
+                RANGOS.forEach(r => dayObj[r] = 0);
+                return dayObj;
+            });
+
+            const rangeCounts = {};
+            RANGOS.forEach(r => rangeCounts[r] = 0);
+            let totalRutas = 0;
+
+            filteredData.forEach(row => {
+                const dayIndex = row.dia - 1;
+                let r = RANGOS.includes(row.rango) ? row.rango : null;
+                
+                if (!r && row.rango) {
+                    const normalized = normalizeString(row.rango);
+                    if (normalized.includes('10')) r = "Mayor o igual a 10";
+                    else {
+                        const match = RANGOS.find(rng => normalizeString(rng) === normalized);
+                        if (match) r = match;
+                    }
+                }
+
+                if (pivotData[dayIndex] && r && rangeCounts[r] !== undefined) {
+                    pivotData[dayIndex][r] += 1;
+                    pivotData[dayIndex].total_dia += 1;
+                    rangeCounts[r] += 1;
+                    totalRutas++;
+                }
+            });
+
+            // Encontrar día pico
+            let maxDay = pivotData[0];
+            pivotData.forEach(d => { if (d.total_dia > maxDay.total_dia) maxDay = d; });
+
+            // Preparar Matriz Mensual
+            const monthlyPivotData = [];
+            if (state.rawData.length > 0) {
+                const monthMap = {};
+                state.rawData.forEach(row => {
+                    const m = String(row.mes);
+                    if (!monthMap[m]) {
+                        monthMap[m] = { mesNum: Number(m), mesNombre: getMonthName(m), total_mes: 0 };
+                        RANGOS.forEach(r => monthMap[m][r] = 0);
+                    }
+                    
+                    let r = RANGOS.includes(row.rango) ? row.rango : null;
+                    if (!r && row.rango) {
+                        const normalized = normalizeString(row.rango);
+                        if (normalized.includes('10')) r = "Mayor o igual a 10";
+                        else {
+                            const match = RANGOS.find(rng => normalizeString(rng) === normalized);
+                            if (match) r = match;
+                        }
+                    }
+                    if (r && monthMap[m][r] !== undefined) {
+                        monthMap[m][r] += 1;
+                        monthMap[m].total_mes += 1;
+                    }
+                });
+                monthlyPivotData.push(...Object.values(monthMap).sort((a, b) => a.mesNum - b.mesNum));
+            }
+
+            // Actualizar UI
+            updateKPIs(totalRutas, maxDay);
+            updateTable(pivotData, totalRutas);
+            updateCharts(pivotData, rangeCounts, monthlyPivotData, totalRutas);
+            updateInfoMessages();
+        }
+
+        // --- STREAMING_CHUNK:Renderizado en el DOM de Tablas y Textos... ---
+        function updateKPIs(total, maxDay) {
+            document.getElementById('kpiTotal').textContent = total;
+            document.getElementById('kpiPromedio').textContent = total > 0 ? (total / 31).toFixed(1) : 0;
+            document.getElementById('kpiDiaPico').textContent = maxDay ? `Día ${maxDay.dia}` : "Día 0";
+            document.getElementById('kpiRutasPico').textContent = `(${maxDay ? maxDay.total_dia : 0} rutas operadas)`;
+        }
+
+        function updateInfoMessages() {
+            const successMsg = document.getElementById('mappingSuccess');
+            const mapInfo = document.getElementById('mappingInfo');
+            const mappedCols = document.getElementById('mappedCols');
+
+            if (state.rawData.length > 0 && !state.errorMsg) {
+                successMsg.classList.remove('hidden');
+                mapInfo.classList.remove('hidden');
+                mappedCols.textContent = `[${state.detectedColumns.join(', ')}]`;
+            } else {
+                successMsg.classList.add('hidden');
+                mapInfo.classList.add('hidden');
+            }
+        }
+
+        function showError(msg) {
+            state.errorMsg = msg;
+            const container = document.getElementById('errorContainer');
+            if (msg) {
+                document.getElementById('errorText').textContent = msg;
+                container.classList.remove('hidden');
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+
+        function setLoading(isLoading) {
+            state.isLoading = isLoading;
+            const label = document.getElementById('uploadLabel');
+            const text = document.getElementById('uploadText');
+            if (isLoading) {
+                label.classList.replace('bg-blue-600', 'bg-slate-700');
+                text.textContent = "Procesando...";
+            } else {
+                label.classList.replace('bg-slate-700', 'bg-blue-600');
+                text.textContent = "Cargar Excel (.xlsx)";
+            }
+        }
+
+        function updateTable(pivotData, totalRutas) {
+            // Header
+            const subHeader = document.getElementById('matrixSubHeader');
+            document.getElementById('rangoHeader').colSpan = RANGOS.length;
+            subHeader.innerHTML = '<th class="bg-slate-900 border-b border-r border-slate-700 sticky left-0 z-10"></th>';
+            RANGOS.forEach(r => {
+                subHeader.innerHTML += `<th class="bg-slate-800 p-3 border-b border-r border-slate-700 text-center text-sm text-slate-400 whitespace-nowrap">${r}</th>`;
+            });
+            subHeader.innerHTML += '<th class="bg-slate-900 border-b border-l border-slate-700"></th>';
+
+            // Body
+            const tbody = document.getElementById('matrixBody');
+            tbody.innerHTML = '';
+            pivotData.forEach(row => {
+                let html = `<tr class="hover:bg-slate-700/50 transition-colors">
+                    <td class="p-3 border-b border-r border-slate-700 text-center font-medium sticky left-0 bg-slate-800 z-10">${row.dia}</td>`;
+                
+                RANGOS.forEach(r => {
+                    const val = row[r] === 0 ? '<span class="text-slate-600">-</span>' : row[r];
+                    html += `<td class="p-3 border-b border-r border-slate-700 text-center text-slate-300">${val}</td>`;
+                });
+                
+                html += `<td class="p-3 border-b border-l border-slate-700 text-center font-bold text-white bg-slate-800/50">${row.total_dia}</td></tr>`;
+                tbody.innerHTML += html;
+            });
+
+            // Footer
+            const tfoot = document.getElementById('matrixFooter');
+            let htmlFoot = `<tr><td class="p-3 border-t-2 border-t-slate-500 border-b border-r border-slate-700 text-center font-bold text-white sticky left-0 bg-slate-900 z-10">TOTAL</td>`;
+            
+            RANGOS.forEach(r => {
+                const sum = pivotData.reduce((acc, row) => acc + (row[r] || 0), 0);
+                const val = sum === 0 ? '<span class="text-slate-500">-</span>' : sum;
+                htmlFoot += `<td class="p-3 border-t-2 border-t-slate-500 border-b border-r border-slate-700 text-center font-bold text-white bg-slate-900">${val}</td>`;
+            });
+
+            htmlFoot += `<td class="p-3 border-t-2 border-t-slate-500 border-b border-l border-slate-700 text-center font-bold text-teal-400 bg-slate-900 text-lg">${totalRutas}</td></tr>`;
+            tfoot.innerHTML = htmlFoot;
+        }
+
+        // --- STREAMING_CHUNK:Configuración e instanciación de Chart.js... ---
+        function initCharts() {
+            // Defaults globales para Chart.js
+            Chart.defaults.color = '#94a3b8';
+            Chart.defaults.font.family = 'Inter, sans-serif';
+            
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { labels: { color: '#e2e8f0' } },
+                },
+                scales: {
+                    x: { stacked: true, grid: { display: false } },
+                    y: { stacked: true, grid: { color: '#334155', drawBorder: false } }
+                }
+            };
+
+            const tooltipBg = '#1e293b';
+            const tooltipBorder = '#334155';
+
+            // Gráfico Diario
+            const ctxDaily = document.getElementById('dailyChart').getContext('2d');
+            dailyChartInstance = new Chart(ctxDaily, {
+                type: 'bar',
+                options: {
+                    ...commonOptions,
+                    plugins: {
+                        ...commonOptions.plugins,
+                        tooltip: {
+                            backgroundColor: tooltipBg, borderColor: tooltipBorder, borderWidth: 1, padding: 10,
+                            callbacks: {
+                                title: (items) => {
+                                    if (!items.length) return '';
+                                    const rawObj = items[0].raw;
+                                    return `Día ${items[0].label} - Total: ${rawObj._totalDay} rutas`;
+                                },
+                                label: (context) => {
+                                    let label = context.dataset.label || '';
+                                    const value = context.raw.y;
+                                    const total = context.raw._totalDay;
+                                    if (!total || total === 0) return `${label}: 0 rutas`;
+                                    const pct = ((value / total) * 100).toFixed(1);
+                                    return `${label}: ${value} rutas (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Gráfico Pie
+            const ctxPie = document.getElementById('pieChart').getContext('2d');
+            pieChartInstance = new Chart(ctxPie, {
+                type: 'doughnut',
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { color: '#e2e8f0', padding: 20 } },
+                        tooltip: {
+                            backgroundColor: tooltipBg, borderColor: tooltipBorder, borderWidth: 1, padding: 10,
+                            callbacks: {
+                                label: (context) => {
+                                    const label = context.label || '';
+                                    const value = context.raw;
+                                    const total = context.dataset._totalAll;
+                                    if (!total || total === 0) return `${label}: 0`;
+                                    const pct = ((value / total) * 100).toFixed(1);
+                                    return `${label}: ${value} rutas (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Gráfico Mensual
+            const ctxMonthly = document.getElementById('monthlyChart').getContext('2d');
+            monthlyChartInstance = new Chart(ctxMonthly, {
+                type: 'bar',
+                options: {
+                    ...commonOptions,
+                    plugins: {
+                        ...commonOptions.plugins,
+                        tooltip: {
+                            backgroundColor: tooltipBg, borderColor: tooltipBorder, borderWidth: 1, padding: 10,
+                            callbacks: {
+                                title: (items) => {
+                                    if (!items.length) return '';
+                                    return `${items[0].label} - Total: ${items[0].raw._totalMonth} rutas`;
+                                },
+                                label: (context) => {
+                                    let label = context.dataset.label || '';
+                                    const value = context.raw.y;
+                                    const total = context.raw._totalMonth;
+                                    if (!total || total === 0) return `${label}: 0`;
+                                    const pct = ((value / total) * 100).toFixed(1);
+                                    return `${label}: ${value} rutas (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateCharts(pivotData, rangeCounts, monthlyPivotData, totalRutas) {
+            // Actualizar Daily Chart
+            const labelsDaily = pivotData.map(d => d.dia);
+            const datasetsDaily = RANGOS.map(rango => ({
+                label: rango,
+                data: pivotData.map(d => ({ y: d[rango] || 0, _totalDay: d.total_dia })),
+                backgroundColor: COLORS[rango],
+            }));
+            dailyChartInstance.data = { labels: labelsDaily, datasets: datasetsDaily };
+            dailyChartInstance.update();
+
+            // Actualizar Pie Chart
+            const pieLabels = [];
+            const pieData = [];
+            const pieColors = [];
+            RANGOS.forEach(rango => {
+                if (rangeCounts[rango] > 0) {
+                    pieLabels.push(rango);
+                    pieData.push(rangeCounts[rango]);
+                    pieColors.push(COLORS[rango]);
+                }
+            });
+            pieChartInstance.data = {
+                labels: pieLabels,
+                datasets: [{
+                    data: pieData,
+                    backgroundColor: pieColors,
+                    borderWidth: 0,
+                    _totalAll: totalRutas
+                }]
+            };
+            pieChartInstance.update();
+
+            // Actualizar Monthly Chart (Mostrar/Ocultar y llenar datos)
+            const showMonthly = state.selectedMonths.length === state.availableMonths.length && state.availableMonths.length > 0;
+            const container = document.getElementById('monthlyChartContainer');
+            
+            if (showMonthly) {
+                container.classList.remove('hidden');
+                const labelsMonth = monthlyPivotData.map(d => d.mesNombre);
+                const datasetsMonth = RANGOS.map(rango => ({
+                    label: rango,
+                    data: monthlyPivotData.map(d => ({ y: d[rango] || 0, _totalMonth: d.total_mes })),
+                    backgroundColor: COLORS[rango],
+                }));
+                monthlyChartInstance.data = { labels: labelsMonth, datasets: datasetsMonth };
+                monthlyChartInstance.update();
+            } else {
+                container.classList.add('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
